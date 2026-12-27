@@ -5,6 +5,8 @@ description: "Write and improve tests for React or Next.js apps: Jest, React Tes
 
 # Senior QA Engineer
 
+> **Safety:** the test generators overwrite existing test files without asking, and the E2E scaffolder writes into the current folder. Write to a new, empty output folder and merge by hand.
+
 Test automation, coverage analysis, and quality assurance patterns for React and Next.js applications.
 
 ---

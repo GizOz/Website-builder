@@ -81,6 +81,20 @@ ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
 -- Create app role
 CREATE ROLE app_user;
 
+-- Postgres combines ordinary (permissive) policies with OR. Tenant isolation is
+-- therefore the only permissive policy per table; every extra limit is
+-- AS RESTRICTIVE, which is combined with AND.
+
+-- Users can only see their organization's projects
+CREATE POLICY projects_org_isolation ON projects
+  FOR ALL TO app_user
+  USING (
+    organization_id IN (
+      SELECT om.organization_id FROM organization_members om
+      WHERE om.user_id = current_setting('app.current_user_id')::text
+    )
+  );
+
 -- Users can only see tasks in their organization's projects
 CREATE POLICY tasks_org_isolation ON tasks
   FOR ALL TO app_user
@@ -92,13 +106,18 @@ CREATE POLICY tasks_org_isolation ON tasks
     )
   );
 
--- Soft delete: never show deleted records
+-- Soft delete: never show deleted records.
+-- With this policy, app_user cannot set deleted_at with a plain UPDATE (the new
+-- row would be invisible). Soft-delete through a SECURITY DEFINER function that
+-- checks the same permissions.
 CREATE POLICY tasks_no_deleted ON tasks
+  AS RESTRICTIVE
   FOR SELECT TO app_user
   USING (deleted_at IS NULL);
 
 -- Only task creator or admin can delete
 CREATE POLICY tasks_delete_policy ON tasks
+  AS RESTRICTIVE
   FOR DELETE TO app_user
   USING (
     created_by_id = current_setting('app.current_user_id')::text
@@ -218,11 +237,8 @@ erDiagram
     }
 ```
 
-Generate from Prisma:
-```bash
-npx prisma-erd-generator
-# or: npx @dbml/cli prisma2dbml -i schema.prisma | npx dbml-to-mermaid
-```
+From a Prisma schema, write the `erDiagram` block directly from `schema.prisma`.
+Ask the user before installing or running any package with `npx`.
 
 ---
 

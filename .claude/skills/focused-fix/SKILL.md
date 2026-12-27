@@ -5,6 +5,8 @@ description: "Use when a whole feature or module is broken and needs fixing end 
 
 # Focused Fix — Deep-Dive Feature Repair
 
+> **Safety:** ask the user before reading `.env` values, using real credentials, calling a live service, or running tests that touch real data. Never print secret values.
+
 ## When to Use
 
 Activate when the user asks to fix, debug, or make a specific feature/module/area work. Key triggers:

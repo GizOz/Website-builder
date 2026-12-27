@@ -15,8 +15,8 @@ Backend development patterns, API design, database optimization, and security pr
 # Generate API routes from OpenAPI spec
 python scripts/api_scaffolder.py openapi.yaml --framework express --output src/routes/
 
-# Analyze database schema and generate migrations
-python scripts/database_migration_tool.py --connection postgres://localhost/mydb --analyze
+# Analyze a SQL schema file
+python scripts/database_migration_tool.py schema.sql --analyze
 
 # Load test an API endpoint
 python scripts/api_load_tester.py https://api.example.com/users --concurrency 50 --duration 30
@@ -39,11 +39,7 @@ Generates API route handlers, middleware, and OpenAPI specifications from schema
 python scripts/api_scaffolder.py openapi.yaml --framework express --output src/routes/
 # Output: Generated 12 route handlers, validation middleware, and TypeScript types
 
-# Generate from database schema
-python scripts/api_scaffolder.py --from-db postgres://localhost/mydb --output src/routes/
-
-# Generate OpenAPI spec from existing routes
-python scripts/api_scaffolder.py src/routes/ --generate-spec --output openapi.yaml
+# Existing files in the output folder are overwritten: use a new folder and review the diff
 ```
 
 **Supported Frameworks:**
@@ -55,24 +51,16 @@ python scripts/api_scaffolder.py src/routes/ --generate-spec --output openapi.ya
 
 ### 2. Database Migration Tool
 
-Analyzes database schemas, detects changes, and generates migration files with rollback support.
+Reads SQL schema files and writes migration files. It does not connect to a database and cannot apply or dry-run a migration. Never run generated SQL against a database unless the user has approved that exact file and target.
 
-**Input:** Database connection string or schema files
-**Output:** Migration files, schema diff report, optimization suggestions
+**Input:** SQL schema files
+**Output:** Analysis, index suggestions, migration and rollback files
 
 **Usage:**
 ```bash
-# Analyze current schema and suggest optimizations
-python scripts/database_migration_tool.py --connection postgres://localhost/mydb --analyze
-# Output: Missing indexes, N+1 query risks, and suggested migration files
-
-# Generate migration from schema diff
-python scripts/database_migration_tool.py --connection postgres://localhost/mydb \
-  --compare schema/v2.sql --output migrations/
-
-# Dry-run a migration
-python scripts/database_migration_tool.py --connection postgres://localhost/mydb \
-  --migrate migrations/20240115_add_user_indexes.sql --dry-run
+python scripts/database_migration_tool.py schema.sql --analyze
+python scripts/database_migration_tool.py schema.sql --compare schema_v2.sql --output migrations/
+python scripts/database_migration_tool.py schema.sql --suggest-indexes --output migrations/
 ```
 
 ---
@@ -80,6 +68,8 @@ python scripts/database_migration_tool.py --connection postgres://localhost/mydb
 ### 3. API Load Tester
 
 Performs HTTP load testing with configurable concurrency, measuring latency percentiles and throughput.
+
+**Safety:** this sends real concurrent traffic. Run it only against a server the user owns, and only after they approve the URL, concurrency and duration. Do not use it on production by default.
 
 **Input:** API endpoint URL and test configuration
 **Output:** Performance report with latency distribution, error rates, throughput metrics
@@ -165,20 +155,15 @@ export const createUser = async (req: Request, res: Response) => {
 # - Path parameter validation
 ```
 
-**Step 5: Generate updated OpenAPI spec**
-```bash
-python scripts/api_scaffolder.py src/routes/ --generate-spec --output openapi.yaml
-```
-
 ---
 
 ### Database Optimization Workflow
 
 Use when queries are slow or database performance needs improvement.
 
-**Step 1: Analyze current performance**
+**Step 1: Analyze the schema**
 ```bash
-python scripts/database_migration_tool.py --connection $DATABASE_URL --analyze
+python scripts/database_migration_tool.py schema.sql --analyze
 ```
 
 **Step 2: Identify slow queries**
@@ -194,25 +179,14 @@ LIMIT 10;
 
 **Step 3: Generate index migrations**
 ```bash
-python scripts/database_migration_tool.py --connection $DATABASE_URL \
-  --suggest-indexes --output migrations/
+python scripts/database_migration_tool.py schema.sql --suggest-indexes --output migrations/
 ```
 
-**Step 4: Test migration (dry-run)**
-```bash
-python scripts/database_migration_tool.py --connection $DATABASE_URL \
-  --migrate migrations/add_indexes.sql --dry-run
-```
+**Step 4: Review and test**
+Show the user the generated SQL. Test it on a copy of the database first.
 
 **Step 5: Apply and verify**
-```bash
-# Apply migration
-python scripts/database_migration_tool.py --connection $DATABASE_URL \
-  --migrate migrations/add_indexes.sql
-
-# Verify improvement
-python scripts/database_migration_tool.py --connection $DATABASE_URL --analyze
-```
+Apply with the project's own migration tool, only after the user approves the file and the target database. Re-check with `EXPLAIN ANALYZE`.
 
 ---
 
@@ -258,18 +232,11 @@ const CreateUserSchema = z.object({
 const data = CreateUserSchema.parse(req.body);
 ```
 
-**Step 4: Load test with attack patterns**
+**Step 4: Test rate limiting and validation (local or staging only, with the user's approval)**
 ```bash
-# Test rate limiting
-python scripts/api_load_tester.py https://api.example.com/login \
-  --concurrency 200 --duration 10 --expect-rate-limit
-
-# Test input validation
-python scripts/api_load_tester.py https://api.example.com/users \
-  --method POST \
-  --body '{"email": "not-an-email"}' \
-  --expect-status 400
+python scripts/api_load_tester.py http://localhost:3000/login --concurrency 20 --duration 5
 ```
+Check the report for 429 responses. Check input validation with ordinary integration tests.
 
 **Step 5: Review security headers**
 ```typescript
@@ -353,11 +320,10 @@ CREATE INDEX idx_users_email_name ON users(email) INCLUDE (name);
 ```bash
 # API Development
 python scripts/api_scaffolder.py openapi.yaml --framework express
-python scripts/api_scaffolder.py src/routes/ --generate-spec
 
-# Database Operations
-python scripts/database_migration_tool.py --connection $DATABASE_URL --analyze
-python scripts/database_migration_tool.py --connection $DATABASE_URL --migrate file.sql
+# Database schema files
+python scripts/database_migration_tool.py schema.sql --analyze
+python scripts/database_migration_tool.py schema.sql --compare schema_v2.sql --output migrations/
 
 # Performance Testing
 python scripts/api_load_tester.py https://api.example.com/endpoint --concurrency 50

@@ -247,10 +247,22 @@ SECRET_PATTERNS = [
 ]
 
 
+# Front-end files; every pattern applies to them.
+WEB_EXTENSIONS = {
+    ".html", ".htm", ".css", ".jsx", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
+}
+
+
+def is_env_file(file_path: Path) -> bool:
+    """True for .env and .env.<name>, which have no useful suffix."""
+    return file_path.name == ".env" or file_path.name.startswith(".env.")
+
+
 def scan_file(file_path: Path, patterns: List[SecretPattern]) -> List[SecretFinding]:
     """Scan a single file for secrets."""
     findings = []
     extension = file_path.suffix.lower()
+    every_pattern = extension in WEB_EXTENSIONS or is_env_file(file_path)
 
     try:
         content = file_path.read_text(encoding='utf-8', errors='ignore')
@@ -259,25 +271,17 @@ def scan_file(file_path: Path, patterns: List[SecretPattern]) -> List[SecretFind
         return findings
 
     for pattern in patterns:
-        if extension not in pattern.file_extensions:
+        if not every_pattern and extension not in pattern.file_extensions:
             continue
 
         try:
             regex = re.compile(pattern.regex, re.IGNORECASE)
 
             for i, line in enumerate(lines, 1):
-                # Skip comments that explain patterns (like in this file)
-                if 'regex' in line.lower() or 'pattern' in line.lower():
-                    continue
-
                 match = regex.search(line)
                 if match:
-                    # Mask the actual secret for safety
-                    matched = match.group(0)
-                    if len(matched) > 20:
-                        masked = matched[:10] + "..." + matched[-5:]
-                    else:
-                        masked = matched[:5] + "..."
+                    # Show only the start, so reports do not leak the secret
+                    masked = match.group(0)[:4] + "..."
 
                     findings.append(SecretFinding(
                         pattern_id=pattern.pattern_id,
@@ -318,7 +322,8 @@ def scan_directory(dir_path: Path, patterns: List[SecretPattern],
             if file_path.stat().st_size > 1_000_000:  # 1MB limit
                 continue
 
-            if file_path.suffix.lower() in extensions or file_path.name in ['.env', '.env.local', '.env.production']:
+            suffix = file_path.suffix.lower()
+            if suffix in extensions or suffix in WEB_EXTENSIONS or is_env_file(file_path):
                 findings.extend(scan_file(file_path, patterns))
 
     return sorted(findings, key=lambda f: (

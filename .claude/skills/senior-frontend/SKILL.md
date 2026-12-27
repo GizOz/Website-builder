@@ -5,6 +5,8 @@ description: "Build and review React, Next.js, TypeScript or Tailwind frontends:
 
 # Senior Frontend
 
+> **Safety:** `component_generator.py` overwrites existing files without asking. Check that the target files do not exist (`--dry-run`) before running it.
+
 Frontend development patterns, performance optimization, and automation tools for React/Next.js applications.
 
 ## Table of Contents
